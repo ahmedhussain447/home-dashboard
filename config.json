@@ -1,0 +1,25 @@
+{
+  "stocks": [
+    { "symbol": "^GSPC", "label": "S&P 500" },
+    { "symbol": "^DJI", "label": "Dow" },
+    { "symbol": "^IXIC", "label": "Nasdaq" },
+    { "symbol": "AAPL" },
+    { "symbol": "MSFT" },
+    { "symbol": "NVDA" },
+    { "symbol": "GOOGL" },
+    { "symbol": "AMZN" },
+    { "symbol": "META" },
+    { "symbol": "TSLA" },
+    { "symbol": "BTC-USD", "label": "Bitcoin" },
+    { "symbol": "ETH-USD", "label": "Ethereum" },
+    { "symbol": "GC=F", "label": "Gold" },
+    { "symbol": "CL=F", "label": "Crude Oil" },
+    { "symbol": "EURUSD=X", "label": "EUR/USD" }
+  ],
+  "news": [
+    { "name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml" },
+    { "name": "Al Jazeera", "url": "https://www.aljazeera.com/xml/rss/all.xml" },
+    { "name": "NPR", "url": "https://feeds.npr.org/1001/rss.xml" }
+  ],
+  "newsLimit": 30
+}

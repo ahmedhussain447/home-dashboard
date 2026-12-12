@@ -1,0 +1,518 @@
+'use strict';
+
+/* =========================================================================
+   Home Dashboard — prayer times, weather, world clocks, news, markets.
+   Client-side APIs (CORS-friendly, no keys):
+     - Aladhan          prayer times + Hijri date
+     - Open-Meteo       weather + city search
+     - BigDataCloud     reverse geocoding (city name from GPS)
+     - GeoJS            IP-based fallback location
+   News + markets come from data/*.json, built by scripts/fetch-data.mjs
+   (run on a schedule by GitHub Actions).
+   ========================================================================= */
+
+const $ = (id) => document.getElementById(id);
+const BROWSER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const LOCALE = navigator.language || 'en-US';
+const US_LIKE = /-(US|LR|MM)$/i.test(LOCALE);
+
+const DEFAULT_ZONES = ['Asia/Riyadh', 'Europe/London', 'America/New_York', 'Asia/Dubai', 'Asia/Karachi'];
+const ZONE_LABELS = { 'Asia/Riyadh': 'Makkah', 'Asia/Kolkata': 'India', 'America/Los_Angeles': 'Los Angeles' };
+const FALLBACK_LOC = { name: 'Makkah', lat: 21.4225, lon: 39.8262, tz: 'Asia/Riyadh' };
+
+const STORE_KEY = 'homeDashboard.settings';
+const LASTLOC_KEY = 'homeDashboard.lastLoc';
+
+const store = {
+  get(k, fallback) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
+const defaults = () => ({
+  loc: null, // null = auto-detect
+  method: 'auto',
+  school: '0',
+  units: US_LIKE ? 'fahrenheit' : 'celsius',
+  h24: !new Intl.DateTimeFormat(LOCALE, { hour: 'numeric' }).resolvedOptions().hour12,
+  zones: DEFAULT_ZONES,
+});
+
+let settings = { ...defaults(), ...store.get(STORE_KEY, {}) };
+const state = {
+  loc: settings.loc || store.get(LASTLOC_KEY, null),
+  tz: null,
+  prayers: null, // { dateKey, events: [{name,time,minor}], tomorrowFajr, extra, hijri, method }
+  newsItems: [],
+  newsIdx: 0,
+};
+
+const tz = () => state.tz || state.loc?.tz || BROWSER_TZ;
+
+/* ---------------------------- helpers ---------------------------- */
+
+const esc = (s = '') => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const fmtCache = new Map();
+function fmt(opts) {
+  const key = JSON.stringify(opts);
+  if (!fmtCache.has(key)) fmtCache.set(key, new Intl.DateTimeFormat(LOCALE, opts));
+  return fmtCache.get(key);
+}
+
+function timeStr(date, zone = tz(), withSeconds = false) {
+  return fmt({ hour: 'numeric', minute: '2-digit', ...(withSeconds && { second: '2-digit' }), hour12: !settings.h24, timeZone: zone }).format(date);
+}
+
+/** "YYYY-MM-DD" for a date in a given zone. */
+function dateKey(date, zone = tz()) {
+  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: zone }).format(date);
+}
+
+/** UTC offset in minutes for a zone at a given instant. */
+function offsetMinutes(zone, date = new Date()) {
+  const part = fmt({ timeZone: zone, timeZoneName: 'shortOffset' }).formatToParts(date).find((p) => p.type === 'timeZoneName')?.value || 'GMT';
+  const m = part.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+  return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +(m[3] || 0)) : 0;
+}
+
+function hourIn(date, zone) {
+  return +new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: zone }).format(date) % 24;
+}
+
+/** Format a "HH:MM" wall-clock string per the 12/24h setting. */
+function hm(str) {
+  const [h, m] = str.split(':').map(Number);
+  if (settings.h24) return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+function ago(iso) {
+  if (!iso) return '';
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+function dur(ms) {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return [h, m, s].map((n) => String(n).padStart(2, '0')).join(':');
+}
+
+async function getJSON(url, timeout = 12000) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  return res.json();
+}
+
+const zoneLabel = (z) => ZONE_LABELS[z] || z.split('/').pop().replace(/_/g, ' ');
+
+/* ---------------------------- location ---------------------------- */
+
+function gps() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('no geolocation'));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude }),
+      reject,
+      { timeout: 10000, maximumAge: 30 * 60 * 1000 },
+    );
+  });
+}
+
+async function reverseName(lat, lon) {
+  try {
+    const r = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`);
+    return [r.city || r.locality, r.principalSubdivisionCode?.split('-').pop() || r.countryName].filter(Boolean).join(', ');
+  } catch { return `${lat.toFixed(2)}, ${lon.toFixed(2)}`; }
+}
+
+async function detectLocation() {
+  try {
+    const { lat, lon } = await gps();
+    return { lat, lon, name: await reverseName(lat, lon), source: 'gps' };
+  } catch { /* fall through to IP */ }
+  try {
+    const r = await getJSON('https://get.geojs.io/v1/ip/geo.json');
+    return { lat: +r.latitude, lon: +r.longitude, name: [r.city, r.region].filter(Boolean).join(', '), tz: r.timezone, source: 'ip' };
+  } catch { /* fall through */ }
+  return { ...FALLBACK_LOC, source: 'default' };
+}
+
+async function resolveLocation() {
+  if (settings.loc) {
+    state.loc = settings.loc;
+  } else {
+    const prev = state.loc;
+    state.loc = await detectLocation();
+    if (state.loc.source === 'default' && prev) state.loc = prev; // keep last good fix
+    store.set(LASTLOC_KEY, state.loc);
+  }
+  $('location-name').textContent = state.loc.name;
+}
+
+/* ---------------------------- clocks ---------------------------- */
+
+function renderClock(now) {
+  const parts = fmt({ hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: !settings.h24, timeZone: tz() }).formatToParts(now);
+  const get = (t) => parts.find((p) => p.type === t)?.value || '';
+  const hour = settings.h24 ? get('hour').padStart(2, '0') : get('hour');
+  $('clock-time').innerHTML = `${hour}:${get('minute')}<span class="sec">${get('second')}</span>${settings.h24 ? '' : `<span class="ampm">${get('dayPeriod')}</span>`}`;
+  $('clock-date').textContent = fmt({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: tz() }).format(now);
+}
+
+function renderWorld(now) {
+  const here = tz();
+  const hereOff = offsetMinutes(here, now);
+  const hereDay = dateKey(now, here);
+  const html = settings.zones
+    .filter((z) => z && z !== here)
+    .map((z) => {
+      let diffTxt = '';
+      try {
+        const diff = offsetMinutes(z, now) - hereOff;
+        const h = diff / 60;
+        diffTxt = diff === 0 ? 'Same time' : `${h > 0 ? '+' : ''}${Number.isInteger(h) ? h : h.toFixed(1)}h`;
+        const d = dateKey(now, z);
+        if (d > hereDay) diffTxt += ' · Tomorrow';
+        else if (d < hereDay) diffTxt += ' · Yesterday';
+        const hr = hourIn(now, z);
+        const ico = hr >= 6 && hr < 18 ? '☀️' : '🌙';
+        return `<div class="wc"><div><div class="wc-city">${esc(zoneLabel(z))}</div><div class="wc-diff">${diffTxt}</div></div>
+          <div class="wc-time"><span class="ico">${ico}</span>${esc(timeStr(now, z))}</div></div>`;
+      } catch { return ''; } // invalid zone name
+    })
+    .join('');
+  $('world-clocks').innerHTML = html;
+}
+
+/* ---------------------------- prayers ---------------------------- */
+
+const PRAYERS = [
+  ['Fajr'], ['Sunrise', true], ['Dhuhr'], ['Asr'], ['Maghrib'], ['Isha'],
+];
+
+async function fetchTimings(dateDMY) {
+  const { lat, lon } = state.loc;
+  const method = settings.method === 'auto' ? '' : `&method=${settings.method}`;
+  const r = await getJSON(`https://api.aladhan.com/v1/timings/${dateDMY}?latitude=${lat}&longitude=${lon}&iso8601=true&school=${settings.school}${method}`);
+  return r.data;
+}
+
+const toDMY = (key) => key.split('-').reverse().join('-');
+const parseIso = (s) => new Date(s.replace(/\s*\(.*\)$/, ''));
+
+async function loadPrayers() {
+  const now = new Date();
+  const todayKey = dateKey(now);
+  const [y, m, d] = todayKey.split('-').map(Number);
+  const tomorrowKey = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  try {
+    const [today, tomorrow] = await Promise.all([fetchTimings(toDMY(todayKey)), fetchTimings(toDMY(tomorrowKey))]);
+    if (!state.tz && today.meta?.timezone) state.tz = today.meta.timezone;
+    const t = today.timings;
+    const isFriday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: tz() }).format(now) === 'Fri';
+    const h = today.date.hijri;
+    state.prayers = {
+      dateKey: todayKey,
+      events: PRAYERS.map(([name, minor]) => ({
+        name: name === 'Dhuhr' && isFriday ? "Jumu'ah" : name,
+        time: parseIso(t[name]),
+        minor: !!minor,
+      })),
+      tomorrowFajr: parseIso(tomorrow.timings.Fajr),
+      extra: [['Imsak', t.Imsak], ['Midnight', t.Midnight], ['Last third', t.Lastthird]].map(([n, v]) => [n, parseIso(v)]),
+      hijri: `${h.day} ${h.month.en} ${h.year} AH`,
+      method: today.meta?.method?.name || '',
+    };
+    $('clock-hijri').textContent = state.prayers.hijri;
+    $('prayer-method').textContent = state.prayers.method.replace(/\s*\(.*\)/, '') + (settings.school === '1' ? ' · Hanafi' : '');
+    $('prayer-extra').innerHTML = state.prayers.extra.map(([n, d]) => `<span>${n} <b>${esc(timeStr(d))}</b></span>`).join('');
+    renderPrayers(new Date(), true);
+  } catch (e) {
+    console.error(e);
+    $('prayer-list').innerHTML = `<li class="error">Couldn't load prayer times. Retrying shortly…</li>`;
+    setTimeout(loadPrayers, 60 * 1000);
+  }
+}
+
+function renderPrayers(now, full = false) {
+  const p = state.prayers;
+  if (!p) return;
+  const main = p.events.filter((e) => !e.minor);
+  let next = main.find((e) => e.time > now);
+  let prev = [...main].reverse().find((e) => e.time <= now);
+  if (!next) next = { name: 'Fajr', time: p.tomorrowFajr };
+  if (!prev) prev = { name: 'Isha', time: new Date(main.at(-1).time.getTime() - 86400000) };
+
+  $('np-name').textContent = `${next.name} · ${timeStr(next.time)}`;
+  $('np-countdown').textContent = dur(next.time - now);
+  const pct = ((now - prev.time) / (next.time - prev.time)) * 100;
+  $('np-fill').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+
+  const sig = `${prev.name}|${next.name}|${p.dateKey}`;
+  if (!full && renderPrayers.sig === sig) return;
+  renderPrayers.sig = sig;
+  $('prayer-list').innerHTML = p.events.map((e) => {
+    const cls = [e.minor && 'minor', e === next ? 'next' : e === prev ? 'current' : e.time < now && 'past'].filter(Boolean).join(' ');
+    return `<li class="${cls}"><span>${e.name}</span><span class="t">${esc(timeStr(e.time))}</span></li>`;
+  }).join('');
+}
+
+/* ---------------------------- weather ---------------------------- */
+
+const WMO = {
+  0: ['Clear sky', '☀️', '🌙'], 1: ['Mainly clear', '🌤️', '🌙'], 2: ['Partly cloudy', '⛅', '☁️'], 3: ['Overcast', '☁️', '☁️'],
+  45: ['Fog', '🌫️', '🌫️'], 48: ['Freezing fog', '🌫️', '🌫️'],
+  51: ['Light drizzle', '🌦️', '🌧️'], 53: ['Drizzle', '🌦️', '🌧️'], 55: ['Heavy drizzle', '🌧️', '🌧️'],
+  56: ['Freezing drizzle', '🌧️', '🌧️'], 57: ['Freezing drizzle', '🌧️', '🌧️'],
+  61: ['Light rain', '🌦️', '🌧️'], 63: ['Rain', '🌧️', '🌧️'], 65: ['Heavy rain', '🌧️', '🌧️'],
+  66: ['Freezing rain', '🌧️', '🌧️'], 67: ['Freezing rain', '🌧️', '🌧️'],
+  71: ['Light snow', '🌨️', '🌨️'], 73: ['Snow', '🌨️', '🌨️'], 75: ['Heavy snow', '❄️', '❄️'], 77: ['Snow grains', '🌨️', '🌨️'],
+  80: ['Light showers', '🌦️', '🌧️'], 81: ['Showers', '🌧️', '🌧️'], 82: ['Violent showers', '⛈️', '⛈️'],
+  85: ['Snow showers', '🌨️', '🌨️'], 86: ['Heavy snow showers', '❄️', '❄️'],
+  95: ['Thunderstorm', '⛈️', '⛈️'], 96: ['Thunderstorm, hail', '⛈️', '⛈️'], 99: ['Severe thunderstorm', '⛈️', '⛈️'],
+};
+const wmo = (code, day = 1) => { const w = WMO[code] || ['—', '🌡️', '🌡️']; return { label: w[0], icon: day ? w[1] : w[2] }; };
+
+async function loadWeather() {
+  const { lat, lon } = state.loc;
+  const f = settings.units === 'fahrenheit';
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,precipitation'
+    + '&hourly=temperature_2m,weather_code,precipitation_probability,is_day'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,uv_index_max'
+    + `&timezone=auto&forecast_days=7&temperature_unit=${f ? 'fahrenheit' : 'celsius'}&wind_speed_unit=${f ? 'mph' : 'kmh'}`;
+  try {
+    const w = await getJSON(url);
+    state.tz = w.timezone;
+    const c = w.current;
+    const now = wmo(c.weather_code, c.is_day);
+    $('wx-icon').textContent = now.icon;
+    $('wx-temp').textContent = `${Math.round(c.temperature_2m)}°`;
+    $('wx-desc').textContent = `${now.label} · Feels ${Math.round(c.apparent_temperature)}°`;
+    const d = w.daily;
+    $('wx-stats').innerHTML = [
+      ['High / Low', `${Math.round(d.temperature_2m_max[0])}° / ${Math.round(d.temperature_2m_min[0])}°`],
+      ['Humidity', `${c.relative_humidity_2m}%`],
+      ['Wind', `${Math.round(c.wind_speed_10m)} ${f ? 'mph' : 'km/h'}`],
+      ['Rain chance', `${d.precipitation_probability_max[0] ?? 0}%`],
+      ['UV index', `${Math.round(d.uv_index_max[0] ?? 0)}`],
+      ['Sunrise', hm(d.sunrise[0].slice(11))],
+      ['Sunset', hm(d.sunset[0].slice(11))],
+    ].map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+
+    const hr = w.hourly;
+    const start = Math.max(0, hr.time.findIndex((t) => t >= c.time.slice(0, 13)));
+    $('wx-hourly').innerHTML = hr.time.slice(start, start + 12).map((t, i) => {
+      const j = start + i, x = wmo(hr.weather_code[j], hr.is_day[j]);
+      const h = +t.slice(11, 13);
+      const lbl = i === 0 ? 'Now' : settings.h24 ? `${String(h).padStart(2, '0')}` : `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
+      const pp = hr.precipitation_probability[j];
+      return `<div class="hr"><div class="h">${lbl}</div><div class="i">${x.icon}</div><div class="v">${Math.round(hr.temperature_2m[j])}°</div><div class="p">${pp >= 20 ? pp + '%' : ''}</div></div>`;
+    }).join('');
+
+    const lo = Math.min(...d.temperature_2m_min), hi = Math.max(...d.temperature_2m_max), span = hi - lo || 1;
+    $('wx-daily').innerHTML = d.time.slice(0, 6).map((t, i) => {
+      const name = i === 0 ? 'Today' : new Date(`${t}T12:00`).toLocaleDateString(LOCALE, { weekday: 'short' });
+      const a = ((d.temperature_2m_min[i] - lo) / span) * 100, b = ((d.temperature_2m_max[i] - lo) / span) * 100;
+      return `<div class="day"><span class="d">${name}</span><span>${wmo(d.weather_code[i]).icon}</span>
+        <span class="lo">${Math.round(d.temperature_2m_min[i])}°</span>
+        <span class="range"><span style="left:${a}%;right:${100 - b}%"></span></span>
+        <span class="hi">${Math.round(d.temperature_2m_max[i])}°</span></div>`;
+    }).join('');
+    $('weather-updated').textContent = `Updated ${timeStr(new Date())}`;
+  } catch (e) {
+    console.error(e);
+    $('wx-desc').innerHTML = `<span class="error">Couldn't load weather.</span>`;
+  }
+}
+
+/* ---------------------------- news ---------------------------- */
+
+async function loadNews() {
+  try {
+    const d = await getJSON(`data/news.json?t=${Date.now()}`);
+    state.newsItems = d.items || [];
+    $('news-updated').textContent = `Updated ${ago(d.updated)}`;
+    $('news-list').innerHTML = state.newsItems.map((n, i) => `
+      <li data-i="${i}"><a href="${esc(n.link)}" target="_blank" rel="noopener">
+        <span class="nt">${esc(n.title)}</span><span class="nm">${esc(n.source)} · ${ago(n.published)}</span>
+      </a></li>`).join('');
+    if (state.newsIdx >= state.newsItems.length) state.newsIdx = 0;
+    showFeature();
+  } catch (e) {
+    console.error(e);
+    $('news-feature').innerHTML = `<span class="error">No headlines yet — run <code>node scripts/fetch-data.mjs</code>.</span>`;
+  }
+}
+
+function showFeature() {
+  const items = state.newsItems;
+  if (!items.length) return;
+  const n = items[state.newsIdx];
+  const el = $('news-feature');
+  el.href = n.link;
+  el.className = `news-feature${n.image ? ' has-img' : ''}`;
+  el.innerHTML = `${n.image ? `<img src="${esc(n.image)}" alt="" loading="lazy">` : ''}
+    <span class="src">${esc(n.source)} · ${ago(n.published)}</span>
+    <span class="ttl">${esc(n.title)}</span>
+    <span class="sum">${esc(n.summary)}</span>`;
+  void el.offsetWidth; // restart animation
+  el.classList.add('fade');
+  document.querySelectorAll('#news-list li').forEach((li) => li.classList.toggle('active', +li.dataset.i === state.newsIdx));
+}
+
+function rotateNews() {
+  if (!state.newsItems.length) return;
+  state.newsIdx = (state.newsIdx + 1) % Math.min(10, state.newsItems.length);
+  showFeature();
+}
+
+/* ---------------------------- markets ---------------------------- */
+
+function fmtPrice(v, symbol) {
+  const digits = /=X$/.test(symbol) ? 4 : Math.abs(v) >= 1000 ? 2 : Math.abs(v) >= 1 ? 2 : 4;
+  return v.toLocaleString(LOCALE, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+function sparkPath(vals) {
+  if (vals.length < 2) return '';
+  const min = Math.min(...vals), max = Math.max(...vals), r = max - min || 1;
+  return vals.map((v, i) => `${i ? 'L' : 'M'}${((i / (vals.length - 1)) * 60).toFixed(1)},${(20 - ((v - min) / r) * 18).toFixed(1)}`).join('');
+}
+
+async function loadMarkets() {
+  try {
+    const d = await getJSON(`data/markets.json?t=${Date.now()}`);
+    const items = (d.quotes || []).map((q) => {
+      const dir = q.change >= 0 ? 'up' : 'down';
+      const sign = q.change >= 0 ? '+' : '';
+      return `<div class="tk ${dir}"><span class="s">${esc(q.name)}</span><span class="p">${fmtPrice(q.price, q.symbol)}</span>
+        <svg viewBox="0 0 60 22" aria-hidden="true"><path d="${sparkPath(q.spark || [])}"/></svg>
+        <span class="c">${q.change >= 0 ? '▲' : '▼'} ${sign}${q.changePercent.toFixed(2)}%</span></div>`;
+    }).join('');
+    const track = $('ticker-track');
+    track.innerHTML = items + items; // duplicated for a seamless loop
+    track.style.setProperty('--dur', `${Math.max(30, (d.quotes || []).length * 5)}s`);
+    document.querySelector('.ticker-label').title = `Updated ${ago(d.updated)}`;
+  } catch (e) {
+    console.error(e);
+    $('ticker-track').innerHTML = `<div class="ticker-empty">Market data unavailable — run <code>&nbsp;node scripts/fetch-data.mjs&nbsp;</code></div>`;
+  }
+}
+
+/* ---------------------------- settings ---------------------------- */
+
+let pendingLoc; // undefined = unchanged, null = auto-detect, object = chosen city
+
+function openSettings() {
+  pendingLoc = undefined;
+  $('set-method').value = settings.method;
+  $('set-school').value = settings.school;
+  document.querySelectorAll('input[name=units]').forEach((r) => { r.checked = r.value === settings.units; });
+  $('set-24h').checked = settings.h24;
+  $('set-zones').value = settings.zones.join(', ');
+  $('city-search').value = '';
+  $('city-results').innerHTML = '';
+  $('loc-current').textContent = `Current: ${state.loc?.name || '—'} ${settings.loc ? '(chosen)' : '(auto-detected)'}`;
+  if (!$('tz-list').childElementCount && Intl.supportedValuesOf) {
+    $('tz-list').innerHTML = Intl.supportedValuesOf('timeZone').map((z) => `<option value="${z}">`).join('');
+  }
+  $('settings').showModal();
+}
+
+let searchTimer;
+function onCitySearch(e) {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if (q.length < 2) { $('city-results').innerHTML = ''; return; }
+  searchTimer = setTimeout(async () => {
+    try {
+      const r = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en`);
+      $('city-results').innerHTML = (r.results || []).map((c, i) =>
+        `<li><button type="button" data-i="${i}">${esc([c.name, c.admin1, c.country].filter(Boolean).join(', '))}</button></li>`).join('')
+        || '<li class="hint">No matches</li>';
+      $('city-results').onclick = (ev) => {
+        const b = ev.target.closest('button[data-i]');
+        if (!b) return;
+        const c = r.results[+b.dataset.i];
+        pendingLoc = { name: [c.name, c.admin1 || c.country].filter(Boolean).join(', '), lat: c.latitude, lon: c.longitude, tz: c.timezone };
+        $('loc-current').textContent = `Selected: ${pendingLoc.name} — press Save`;
+        $('city-results').innerHTML = '';
+      };
+    } catch { $('city-results').innerHTML = '<li class="error">Search failed</li>'; }
+  }, 300);
+}
+
+async function saveSettings() {
+  const prev = settings;
+  settings = {
+    ...settings,
+    method: $('set-method').value,
+    school: $('set-school').value,
+    units: document.querySelector('input[name=units]:checked')?.value || settings.units,
+    h24: $('set-24h').checked,
+    zones: $('set-zones').value.split(',').map((s) => s.trim()).filter(Boolean),
+  };
+  if (pendingLoc !== undefined) settings.loc = pendingLoc;
+  store.set(STORE_KEY, settings);
+  fmtCache.clear();
+
+  const locChanged = pendingLoc !== undefined;
+  if (locChanged) {
+    state.tz = null;
+    await resolveLocation();
+    state.tz = state.loc.tz || null;
+  }
+  if (locChanged || prev.units !== settings.units || prev.h24 !== settings.h24) await loadWeather();
+  if (locChanged || prev.method !== settings.method || prev.school !== settings.school || prev.h24 !== settings.h24) await loadPrayers();
+  tick();
+}
+
+/* ---------------------------- main loop ---------------------------- */
+
+function tick() {
+  const now = new Date();
+  renderClock(now);
+  renderWorld(now);
+  renderPrayers(now);
+  if (state.prayers && dateKey(now) !== state.prayers.dateKey) {
+    state.prayers.dateKey = dateKey(now); // guard against repeated reloads
+    loadPrayers();
+  }
+}
+
+async function init() {
+  if (state.loc) $('location-name').textContent = state.loc.name;
+  state.tz = state.loc?.tz || null;
+  tick();
+  setInterval(tick, 1000);
+
+  loadNews();
+  loadMarkets();
+
+  await resolveLocation();
+  await loadWeather(); // sets the location's time zone
+  await loadPrayers();
+  tick();
+
+  setInterval(loadWeather, 15 * 60 * 1000);
+  setInterval(loadPrayers, 6 * 60 * 60 * 1000);
+  setInterval(() => { loadNews(); loadMarkets(); }, 5 * 60 * 1000);
+  setInterval(rotateNews, 12 * 1000);
+}
+
+$('settings-btn').onclick = openSettings;
+$('location-btn').onclick = openSettings;
+$('city-search').oninput = onCitySearch;
+$('use-gps').onclick = () => { pendingLoc = null; $('loc-current').textContent = 'Will auto-detect your location — press Save'; };
+$('settings-reset').onclick = () => { store.del(STORE_KEY); store.del(LASTLOC_KEY); location.reload(); };
+$('settings').addEventListener('close', () => { if ($('settings').returnValue === 'save') saveSettings(); });
+$('fullscreen-btn').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadNews(); loadMarkets(); } });
+
+init();
