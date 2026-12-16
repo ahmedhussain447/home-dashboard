@@ -567,6 +567,173 @@ async function loadReminders() {
   $('reminders-list').innerHTML = html || '<div class="rem-empty">All done 🎉</div>';
 }
 
+/* ---------------------------- verse of the day ---------------------------- */
+
+// Al Quran Cloud API (CORS-enabled, no key): Uthmani Arabic + Saheeh International translation.
+const AYAH_COUNT = 6236;
+const VERSE_KEY = 'homeDashboard.verse';
+
+function renderVerse(v) {
+  $('verse-ar').textContent = v.ar;
+  $('verse-en').textContent = `“${v.en}”`;
+  const ref = $('verse-ref');
+  ref.textContent = `${v.surah} ${v.s}:${v.a}`;
+  ref.title = `${v.surahAr} · ${v.meaning}`;
+  ref.href = `https://quran.com/${v.s}/${v.a}`;
+}
+
+async function loadVerse() {
+  const today = dateKey(new Date());
+  const cached = store.get(VERSE_KEY, null);
+  if (cached?.date === today) return renderVerse(cached);
+  // Step through the Quran by a stride coprime with 6236, so every verse comes up before any repeats.
+  const day = Math.floor(Date.parse(`${today}T00:00:00Z`) / 86400000);
+  let n = (day * 97) % AYAH_COUNT;
+  try {
+    for (let tries = 0; tries < 12; tries++) {
+      const r = await getJSON(`https://api.alquran.cloud/v1/ayah/${(n % AYAH_COUNT) + 1}/editions/quran-uthmani,en.sahih`);
+      const [ar, en] = r.data;
+      const v = {
+        date: today, ar: ar.text, en: en.text, surah: en.surah.englishName, surahAr: ar.surah.name,
+        meaning: en.surah.englishNameTranslation, s: en.surah.number, a: en.numberInSurah,
+      };
+      if (en.text.length <= 200 || tries === 11) { store.set(VERSE_KEY, v); renderVerse(v); return; }
+      n++; // very long verses don't fit the panel; take the next one
+    }
+  } catch (e) {
+    console.error(e);
+    if (cached) renderVerse(cached);
+  }
+}
+
+/* ---------------------------- performance ---------------------------- */
+
+// Long-term performance from data/history.json (built by scripts/fetch-data.mjs).
+const perf = { items: [], idx: 0, range: store.get('homeDashboard.perfRange', 'month'), pausedUntil: 0, hover: false };
+const RANGE_LABEL = { week: 'past week', month: 'past month', year: 'past year' };
+
+function perfSeries(item, range) {
+  if (range === 'week') return item.week;
+  if (range === 'year') return item.year;
+  const cutoff = Date.now() - 30 * 86400000;
+  const i = Math.max(0, item.year.t.findIndex((t) => t >= cutoff) - 1);
+  return { t: item.year.t.slice(i), c: item.year.c.slice(i) };
+}
+
+function perfStats(item, range) {
+  const s = perfSeries(item, range);
+  const first = s.c[0], last = item.price ?? s.c.at(-1);
+  return { s, first, last, abs: last - first, pct: first ? (last / first - 1) * 100 : 0 };
+}
+
+const SHORT = { 'GC=F': 'Gold', '^GSPC': 'S&P', 'BTC-USD': 'BTC', 'ETH-USD': 'ETH', '^IXIC': 'Nasdaq', '^DJI': 'Dow', GOOGL: 'GOOG' };
+const shortName = (it) => SHORT[it.symbol] || it.symbol;
+const money = (item, v) => `${item.currency === 'USD' && !item.symbol.startsWith('^') ? '$' : ''}${fmtPrice(v, item.symbol)}`;
+const pctStr = (p) => `${p >= 0 ? '▲ +' : '▼ −'}${Math.abs(p).toFixed(2)}%`;
+
+function renderPerfChart(item, st) {
+  const box = $('perf-chart');
+  const W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H || st.s.c.length < 2) { box.innerHTML = ''; return; }
+  const padR = 52, padB = 14, padT = 6;
+  const { t, c } = st.s;
+  const lo = Math.min(...c), hi = Math.max(...c), span = hi - lo || 1;
+  const t0 = t[0], t1 = t.at(-1);
+  const x = (v) => ((v - t0) / (t1 - t0 || 1)) * (W - padR);
+  const y = (v) => padT + (1 - (v - lo) / span) * (H - padT - padB);
+  const pts = c.map((v, i) => `${x(t[i]).toFixed(1)},${y(v).toFixed(1)}`);
+  const dir = st.pct >= 0 ? 'up' : 'down';
+  const dfmt = (ms) => new Date(ms).toLocaleDateString(LOCALE, perf.range === 'year' ? { month: 'short', year: '2-digit' } : { month: 'short', day: 'numeric' });
+  const gid = `g${dir}`;
+  box.innerHTML = `<svg class="${dir}" role="img" aria-label="${esc(item.name)} price over the ${RANGE_LABEL[perf.range]}">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="var(--${dir})" stop-opacity=".22"/><stop offset="1" stop-color="var(--${dir})" stop-opacity="0"/></linearGradient></defs>
+    <line class="base" x1="0" x2="${W - padR}" y1="${y(c[0])}" y2="${y(c[0])}"/>
+    <path d="M${pts.join('L')}L${x(t1)},${H - padB}L0,${H - padB}Z" fill="url(#${gid})"/>
+    <path class="line" d="M${pts.join('L')}"/>
+    <text class="axis" x="${W - padR + 6}" y="${y(hi) + 4}">${esc(fmtPrice(hi, item.symbol))}</text>
+    <text class="axis" x="${W - padR + 6}" y="${y(lo) + 2}">${esc(fmtPrice(lo, item.symbol))}</text>
+    <text class="axis" x="0" y="${H - 2}">${esc(dfmt(t0))}</text>
+    <text class="axis" x="${W - padR}" y="${H - 2}" text-anchor="end">${esc(dfmt(t1))}</text>
+    <g class="hover" visibility="hidden"><line class="cross" y1="${padT}" y2="${H - padB}"/><circle class="dot" r="4"/></g>
+    <rect width="${W - padR}" height="${H}" fill="transparent"/>
+  </svg><div class="perf-tip" hidden></div>`;
+
+  const svg = box.querySelector('svg'), hov = svg.querySelector('.hover'), tip = box.querySelector('.perf-tip');
+  const tfmt = (ms) => new Date(ms).toLocaleString(LOCALE, perf.range === 'week'
+    ? { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz() }
+    : { month: 'short', day: 'numeric', year: 'numeric', timeZone: tz() });
+  svg.onpointermove = (e) => {
+    const r = svg.getBoundingClientRect();
+    const tx = t0 + ((e.clientX - r.left) / (W - padR)) * (t1 - t0);
+    let i = 0;
+    for (let k = 1; k < t.length; k++) if (Math.abs(t[k] - tx) < Math.abs(t[i] - tx)) i = k;
+    const px = x(t[i]), py = y(c[i]);
+    hov.setAttribute('visibility', 'visible');
+    hov.querySelector('.cross').setAttribute('x1', px); hov.querySelector('.cross').setAttribute('x2', px);
+    hov.querySelector('.dot').setAttribute('cx', px); hov.querySelector('.dot').setAttribute('cy', py);
+    tip.hidden = false;
+    tip.innerHTML = `${esc(tfmt(t[i]))} · <b>${esc(money(item, c[i]))}</b>`;
+    tip.style.left = `${Math.min(Math.max(px, 70), W - 70)}px`;
+    tip.style.top = `${py > H / 2 ? 0 : H - 26}px`;
+  };
+  svg.onpointerleave = () => { hov.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+}
+
+function renderPerf() {
+  const items = perf.items;
+  if (!items.length) return;
+  perf.idx %= items.length;
+  const item = items[perf.idx];
+  const st = perfStats(item, perf.range);
+  document.querySelectorAll('#perf-range button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.range === perf.range)));
+  $('perf-head').innerHTML = `<span class="pn">${esc(item.name)}</span><span class="ps">${esc(item.symbol)}</span>
+    <span class="pp">${esc(money(item, st.last))}</span>
+    <span class="pc ${st.pct >= 0 ? 'up' : 'down'}" title="Change over the ${RANGE_LABEL[perf.range]}">${pctStr(st.pct)}</span>`;
+  renderPerfChart(item, st);
+  $('perf-chips').innerHTML = items.map((it, i) => {
+    const p = perfStats(it, perf.range).pct;
+    return `<button type="button" data-i="${i}" aria-pressed="${i === perf.idx}" title="${esc(it.name)}: ${pctStr(p)} over the ${RANGE_LABEL[perf.range]}">
+      <span>${esc(shortName(it))}</span><span class="${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '+' : '−'}${Math.abs(p).toFixed(1)}%</span></button>`;
+  }).join('');
+}
+
+async function loadHistory() {
+  try {
+    const d = await getJSON(`data/history.json?t=${Date.now()}`);
+    perf.items = d.items || [];
+    renderPerf();
+  } catch (e) {
+    console.error(e);
+    $('perf-head').innerHTML = '<span class="error">Performance data unavailable — run <code>node scripts/fetch-data.mjs</code>.</span>';
+  }
+}
+
+function rotatePerf() {
+  if (perf.hover || Date.now() < perf.pausedUntil || perf.items.length < 2) return;
+  perf.idx = (perf.idx + 1) % perf.items.length;
+  renderPerf();
+}
+
+$('perf-range').onclick = (e) => {
+  const b = e.target.closest('button[data-range]');
+  if (!b) return;
+  perf.range = b.dataset.range;
+  store.set('homeDashboard.perfRange', perf.range);
+  perf.pausedUntil = Date.now() + 20000;
+  renderPerf();
+};
+$('perf-chips').onclick = (e) => {
+  const b = e.target.closest('button[data-i]');
+  if (!b) return;
+  perf.idx = +b.dataset.i;
+  perf.pausedUntil = Date.now() + 60000; // stay on the picked stock for a minute
+  renderPerf();
+};
+document.querySelector('.perf').addEventListener('pointerenter', () => { perf.hover = true; });
+document.querySelector('.perf').addEventListener('pointerleave', () => { perf.hover = false; });
+window.addEventListener('resize', () => renderPerf());
+
 /* ---------------------------- settings ---------------------------- */
 
 let pendingLoc; // undefined = unchanged, null = auto-detect, object = chosen city
@@ -663,6 +830,7 @@ function tick() {
   if (state.prayers && dateKey(now) !== state.prayers.dateKey) {
     state.prayers.dateKey = dateKey(now); // guard against repeated reloads
     loadPrayers();
+    loadVerse();
   }
 }
 
@@ -676,15 +844,18 @@ async function init() {
   loadMarkets();
   loadScores();
   loadReminders();
+  loadHistory();
 
   await resolveLocation();
   await loadWeather(); // sets the location's time zone
   await loadPrayers();
+  loadVerse(); // after the location's time zone is known, so "today" is right
   tick();
 
   setInterval(loadWeather, 15 * 60 * 1000);
   setInterval(loadPrayers, 6 * 60 * 60 * 1000);
-  setInterval(() => { loadNews(); loadMarkets(); }, 5 * 60 * 1000);
+  setInterval(() => { loadNews(); loadMarkets(); loadHistory(); }, 5 * 60 * 1000);
+  setInterval(rotatePerf, 8 * 1000);
   setInterval(rotateNews, 12 * 1000);
   setInterval(scrollScores, 6 * 1000);
   setInterval(loadReminders, 60 * 1000);

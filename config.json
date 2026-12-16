@@ -82,5 +82,47 @@
       "team": "atl",
       "name": "Atlanta Hawks"
     }
+  ],
+  "performance": [
+    {
+      "symbol": "GC=F",
+      "label": "Gold"
+    },
+    {
+      "symbol": "^GSPC",
+      "label": "S&P 500"
+    },
+    {
+      "symbol": "BTC-USD",
+      "label": "Bitcoin"
+    },
+    {
+      "symbol": "AAPL",
+      "label": "Apple"
+    },
+    {
+      "symbol": "MSFT",
+      "label": "Microsoft"
+    },
+    {
+      "symbol": "NVDA",
+      "label": "Nvidia"
+    },
+    {
+      "symbol": "GOOGL",
+      "label": "Alphabet"
+    },
+    {
+      "symbol": "AMZN",
+      "label": "Amazon"
+    },
+    {
+      "symbol": "META",
+      "label": "Meta"
+    },
+    {
+      "symbol": "TSLA",
+      "label": "Tesla"
+    }
   ]
 }

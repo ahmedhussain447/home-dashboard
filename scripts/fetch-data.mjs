@@ -103,4 +103,33 @@ const teamResults = await settle((config.pinnedTeams ?? []).map(async (t) => {
 await writeFile(join(root, 'data/teams.json'), JSON.stringify({ updated, teams: Object.fromEntries(teamResults) }));
 console.log(`teams: ${teamResults.length}/${(config.pinnedTeams ?? []).length}`);
 
+// Price history for the performance panel: ~1 week of 30-minute bars and 1 year of daily closes
+// (the month view is cut from the daily series in the browser).
+function series(result, maxPoints) {
+  const t = result.timestamp ?? [];
+  const c = result.indicators?.quote?.[0]?.close ?? [];
+  let pts = t.map((ts, i) => [ts * 1000, c[i]]).filter(([, v]) => typeof v === 'number');
+  if (pts.length > maxPoints) {
+    const step = (pts.length - 1) / (maxPoints - 1);
+    pts = Array.from({ length: maxPoints }, (_, i) => pts[Math.round(i * step)]);
+  }
+  return { t: pts.map((p) => p[0]), c: pts.map((p) => +p[1].toPrecision(7)) };
+}
+const nowSec = Math.floor(Date.now() / 1000);
+const history = await settle((config.performance ?? []).map(async ({ symbol, label }) => {
+  const base = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}`;
+  const week = (await get(`${base}?period1=${nowSec - 7 * 86400}&period2=${nowSec}&interval=30m`)).chart.result[0];
+  const year = (await get(`${base}?range=1y&interval=1d`)).chart.result[0];
+  return {
+    symbol,
+    name: label || year.meta.shortName || symbol,
+    currency: year.meta.currency,
+    price: week.meta.regularMarketPrice ?? year.meta.regularMarketPrice,
+    week: series(week, 160),
+    year: series(year, 260),
+  };
+}), 'history');
+await writeFile(join(root, 'data/history.json'), JSON.stringify({ updated, items: history }));
+console.log(`history: ${history.length}/${(config.performance ?? []).length}`);
+
 if (!quotes.length && !items.length) process.exit(1);

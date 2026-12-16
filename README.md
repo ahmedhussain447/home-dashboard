@@ -7,7 +7,9 @@ A single-page, auto-updating dashboard for a wall screen or browser tab:
 - **Apple Reminders**: overdue, today, next 7 days, later, and no date. This panel appears only when you run the dashboard locally on your Mac.
 - **Weather**: current conditions, the next 12 hours, and a 6-day forecast.
 - **Clocks**: a large local clock plus Makkah, Atlanta, New York, Austin and Islamabad, with each one's offset and day or night.
+- **Verse of the day**: an ayah in Uthmani Arabic with the Saheeh International translation, linked to quran.com. It changes daily and goes through the whole Quran before repeating.
 - **Key headlines**: merged BBC World, Al Jazeera and NPR feeds, with a featured story that rotates.
+- **Performance**: a 1W / 1M / 1Y chart that rotates through gold, the S&P 500, Bitcoin and the big tech stocks. Click a chip to stay on one stock, and hover over the chart to see prices.
 - **Markets ticker**: indices, large-cap stocks, crypto, gold, oil and FX scroll along the bottom with intraday sparklines.
 
 Your location is detected with browser geolocation. If that fails it uses your IP address, and you can also choose a city in ⚙️ Settings. Settings are saved in your browser's localStorage.
@@ -22,6 +24,8 @@ Your location is detected with browser geolocation. If that fails it uses your I
 | IP location fallback | GeoJS | Browser |
 | Live scores | ESPN scoreboard API | Browser |
 | Pinned team's next game and record | ESPN team API | `scripts/fetch-data.mjs` writes `data/teams.json` |
+| Verse of the day | [Al Quran Cloud API](https://alquran.cloud/api) | Browser |
+| Performance history | Yahoo Finance chart endpoint | `scripts/fetch-data.mjs` writes `data/history.json` |
 | Markets | Yahoo Finance chart endpoint | `scripts/fetch-data.mjs` writes `data/markets.json` |
 | News | RSS feeds | `scripts/fetch-data.mjs` writes `data/news.json` |
 
@@ -49,7 +53,7 @@ This installs a LaunchAgent (`~/Library/LaunchAgents/local.home-dashboard.plist`
 
 ## Customise
 
-- **Stocks, news feeds and pinned teams**: edit `config.json`. Each stock can take an optional `label`, and any Yahoo Finance symbol works, for example `^FTSE`, `BTC-USD` or `GBPUSD=X`.
+- **Ticker stocks, performance stocks (`performance`), news feeds and pinned teams**: edit `config.json`. Each stock can take an optional `label`, and any Yahoo Finance symbol works, for example `^FTSE`, `BTC-USD` or `GBPUSD=X`.
 - **Location, prayer method, which Asr drives the countdown, units, 12/24h clock and world clocks**: change these in ⚙️ Settings in the page. World clocks take entries like `America/Chicago=Austin`.
 
 ## Notes

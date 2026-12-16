@@ -9,7 +9,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23e7b25b' d='M20 4a12 12 0 1 0 8 21A10 10 0 0 1 20 4z'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Amiri+Quran&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -74,6 +74,7 @@
       </section>
       </div>
 
+      <div class="col">
       <section class="card weather" aria-labelledby="weather-h">
         <div class="card-head">
           <h2 id="weather-h">Weather</h2>
@@ -91,6 +92,17 @@
         <div class="wx-daily" id="wx-daily"></div>
       </section>
 
+      <section class="card verse" aria-labelledby="verse-h">
+        <div class="card-head">
+          <h2 id="verse-h">Verse of the day</h2>
+          <a class="card-sub" id="verse-ref" target="_blank" rel="noopener"></a>
+        </div>
+        <p class="verse-ar" id="verse-ar" lang="ar" dir="rtl"></p>
+        <p class="verse-en" id="verse-en"></p>
+      </section>
+      </div>
+
+      <div class="col">
       <section class="card news" aria-labelledby="news-h">
         <div class="card-head">
           <h2 id="news-h">Key headlines</h2>
@@ -99,6 +111,21 @@
         <a class="news-feature" id="news-feature" target="_blank" rel="noopener"></a>
         <ol class="news-list" id="news-list"></ol>
       </section>
+
+      <section class="card perf" aria-labelledby="perf-h">
+        <div class="card-head">
+          <h2 id="perf-h">Performance</h2>
+          <div class="seg" role="group" aria-label="Time range" id="perf-range">
+            <button type="button" data-range="week">1W</button>
+            <button type="button" data-range="month">1M</button>
+            <button type="button" data-range="year">1Y</button>
+          </div>
+        </div>
+        <div class="perf-head" id="perf-head"></div>
+        <div class="perf-chart" id="perf-chart"></div>
+        <div class="perf-chips" id="perf-chips"></div>
+      </section>
+      </div>
     </main>
 
     <footer class="ticker" aria-label="Markets">
