@@ -35,6 +35,16 @@ Stock and RSS sources don't allow cross-origin browser requests, so a GitHub Act
 
 This script compiles `scripts/export-reminders.swift` the first time it runs. That's a small EventKit tool, and macOS will ask once for permission to read Reminders. The script then serves the dashboard on `localhost` only and, every 5 minutes, refreshes the market, news and team data and re-exports your open reminders to `data/reminders.json`.
 
+### Start automatically at login
+
+```bash
+scripts/login-agent.sh install     # starts now and at every login, at http://localhost:8090
+scripts/login-agent.sh status
+scripts/login-agent.sh uninstall
+```
+
+This installs a LaunchAgent (`~/Library/LaunchAgents/local.home-dashboard.plist`) that runs `run-local.sh` and restarts it if it stops. Logs go to `~/Library/Logs/home-dashboard.log`.
+
 **Your reminders never leave your Mac.** `data/reminders.json` is git-ignored, and the deploy workflow copies only the public data files, so the GitHub Pages site never contains reminders. That's why the Reminders panel is hidden there.
 
 ## Customise
