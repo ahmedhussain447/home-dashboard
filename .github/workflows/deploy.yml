@@ -33,6 +33,7 @@ jobs:
         run: |
           mkdir -p _site/data
           cp index.html styles.css app.js _site/
+          cp -R assets _site/
           # Only public data is deployed (reminders.json is private and stays on your Mac)
           cp data/markets.json data/news.json data/teams.json _site/data/
       - uses: actions/configure-pages@v5

@@ -21,6 +21,12 @@ const DEFAULT_ZONES = ['Asia/Riyadh=Makkah', 'America/New_York=Atlanta', 'Americ
 const SETTINGS_VERSION = 2;
 const FALLBACK_LOC = { name: 'Makkah', lat: 21.4225, lon: 39.8262, tz: 'Asia/Riyadh' };
 
+// Background photos (Wikimedia Commons; licences require this credit to be shown).
+const BACKGROUNDS = {
+  day: { credit: 'Marc Merlin / CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Midtown_Atlanta_skyline_viewed_from_the_National_Center_for_Civil_and_Human_Rights.jpg' },
+  night: { credit: 'formulanone / CC BY-SA 2.0', url: 'https://commons.wikimedia.org/wiki/File:Atlanta_City_Night_Lights_And_Traffic_-_December_2015_(42348114472).jpg' },
+};
+
 const STORE_KEY = 'homeDashboard.settings';
 const LASTLOC_KEY = 'homeDashboard.lastLoc';
 
@@ -304,6 +310,9 @@ async function loadWeather() {
   try {
     const w = await getJSON(url);
     state.tz = w.timezone;
+    // Sunrise/sunset come as local wall-clock strings; convert them to real instants.
+    const toInstant = (s) => new Date(Date.parse(`${s}:00Z`) - w.utc_offset_seconds * 1000);
+    state.sun = w.daily.sunrise.map((r, i) => ({ rise: toInstant(r), set: toInstant(w.daily.sunset[i]) }));
     const c = w.current;
     const now = wmo(c.weather_code, c.is_day);
     $('wx-icon').textContent = now.icon;
@@ -629,8 +638,25 @@ async function saveSettings() {
 
 /* ---------------------------- main loop ---------------------------- */
 
+function isDaytime(now) {
+  if (state.sun?.length) return state.sun.some((d) => now >= d.rise && now < d.set);
+  const h = hourIn(now, tz());
+  return h >= 7 && h < 18; // rough guess until the forecast (with sunrise/sunset) loads
+}
+
+function renderBackground(now) {
+  const part = isDaytime(now) ? 'day' : 'night';
+  if (document.body.dataset.daypart === part) return;
+  document.body.dataset.daypart = part;
+  const bg = BACKGROUNDS[part];
+  const credit = $('bg-credit');
+  credit.textContent = `Photo: ${bg.credit}`;
+  credit.href = bg.url;
+}
+
 function tick() {
   const now = new Date();
+  renderBackground(now);
   renderClock(now);
   renderWorld(now);
   renderPrayers(now);

@@ -56,3 +56,12 @@ This installs a LaunchAgent (`~/Library/LaunchAgents/local.home-dashboard.plist`
 
 - GitHub's scheduled workflows can be delayed by several minutes. GitHub also pauses them after 60 days with no repository activity. You can re-enable them from the Actions tab.
 - Market prices may be delayed by up to about 15 minutes.
+
+## Background photos
+
+The background shows a sunny daytime photo of Bank of America Plaza, which switches to a night aerial view of Atlanta at sunset (and back again at sunrise). The switch uses the sunrise and sunset times for your location. Both photos are from Wikimedia Commons, and the page shows the required credit in the bottom-right corner:
+
+- Day: "[Midtown Atlanta skyline viewed from the National Center for Civil and Human Rights](https://commons.wikimedia.org/wiki/File:Midtown_Atlanta_skyline_viewed_from_the_National_Center_for_Civil_and_Human_Rights.jpg)" by Marc Merlin, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Resized for this dashboard.
+- Night: "[Atlanta City Night Lights And Traffic - December 2015](https://commons.wikimedia.org/wiki/File:Atlanta_City_Night_Lights_And_Traffic_-_December_2015_(42348114472).jpg)" by formulanone, licensed under [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/). Resized for this dashboard.
+
+To use your own photos, replace `assets/bg-day.jpg` and `assets/bg-night.jpg`, then update the credits in `BACKGROUNDS` in `app.js`.
