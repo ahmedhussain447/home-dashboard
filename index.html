@@ -20,13 +20,15 @@
         <div class="clock-meta">
           <div class="clock-date" id="clock-date">&nbsp;</div>
           <div class="clock-hijri" id="clock-hijri">&nbsp;</div>
+          <button class="location" id="location-btn" title="Change location">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
+            <span id="location-name">Locating…</span>
+          </button>
         </div>
       </div>
+
+      <section class="world" id="world-clocks" aria-label="World clocks"></section>
       <div class="top-right">
-        <button class="location" id="location-btn" title="Change location">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>
-          <span id="location-name">Locating…</span>
-        </button>
         <button class="icon-btn" id="fullscreen-btn" title="Full screen" aria-label="Full screen">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
         </button>
@@ -35,8 +37,6 @@
         </button>
       </div>
     </header>
-
-    <section class="world" id="world-clocks" aria-label="World clocks"></section>
 
     <section class="scores" aria-label="Live scores">
       <div class="scores-pinned" id="scores-pinned"></div>

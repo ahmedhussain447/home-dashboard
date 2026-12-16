@@ -187,7 +187,7 @@ function renderWorld(now) {
         else if (d < hereDay) diffTxt += ' · Yesterday';
         const hr = hourIn(now, z);
         const ico = hr >= 6 && hr < 18 ? '☀️' : '🌙';
-        return `<div class="wc"><div><div class="wc-city">${esc(label)}</div><div class="wc-diff">${diffTxt}</div></div>
+        return `<div class="wc" title="${esc(label)} · ${esc(diffTxt)}"><div><div class="wc-city">${esc(label)}</div><div class="wc-diff">${diffTxt}</div></div>
           <div class="wc-time"><span class="ico">${ico}</span>${esc(timeStr(now, z))}</div></div>`;
       } catch { return ''; } // invalid zone name
     })
@@ -472,7 +472,7 @@ function gameCard(g, pinned) {
   }).join('');
   const foot = g.state === 'in' ? g.situation : g.state === 'pre' ? g.tv : '';
   const style = pinTeam?.color ? ` style="--team:#${esc(pinTeam.color)}"` : '';
-  return `<a class="game ${g.state}${pinned ? ' pinned' : ''}"${style} href="${esc(g.link || '#')}" target="_blank" rel="noopener">
+  return `<a class="game ${g.state}${g.state === 'in' ? ' live' : ''}${pinned ? ' pinned' : ''}"${style} href="${esc(g.link || '#')}" target="_blank" rel="noopener">
     <div class="gh"><span>${g.league.icon} ${g.league.label}</span><span class="st">${esc(gameStatus(g))}</span></div>
     ${rows}<div class="ft">${esc(foot)}</div></a>`;
 }

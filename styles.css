@@ -51,14 +51,14 @@ svg { width: 1em; height: 1em; }
 .app {
   min-height: 100vh;
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 20px 24px 0;
 }
 
 /* ---------- Header ---------- */
-.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 24px; }
 .clock-main { display: flex; align-items: center; gap: 22px; }
 .clock-time {
   font-family: var(--mono);
@@ -72,29 +72,35 @@ svg { width: 1em; height: 1em; }
 .clock-time .ampm { color: var(--muted); font-size: 0.3em; margin-left: 6px; letter-spacing: 0; }
 .clock-date { font-size: 20px; font-weight: 600; }
 .clock-hijri { color: var(--accent); font-weight: 500; }
-.top-right { display: flex; align-items: center; gap: 8px; }
-.location, .icon-btn {
+.top-right { display: flex; align-items: center; gap: 8px; align-self: start; }
+.location {
+  display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; padding: 2px 0 0;
+  color: var(--muted); font-size: 13px; cursor: pointer;
+}
+.location:hover { color: var(--accent); }
+.icon-btn {
   display: inline-flex; align-items: center; gap: 8px;
   background: var(--card); border: 1px solid var(--card-border);
   border-radius: 999px; padding: 9px 14px; cursor: pointer;
   transition: border-color .2s, background .2s;
 }
 .icon-btn { padding: 10px; }
-.location:hover, .icon-btn:hover { border-color: var(--accent); }
+.icon-btn:hover { border-color: var(--accent); }
 .location svg { fill: var(--accent); }
 .icon-btn svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; width: 18px; height: 18px; }
 
 /* ---------- World clocks ---------- */
-.world { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.world { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
 .world:empty { display: none; }
 .wc {
-  background: var(--card); border: 1px solid var(--card-border); border-radius: 14px;
-  padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+  padding: 7px 12px; display: flex; flex-direction: column; gap: 1px; min-width: 0;
 }
-.wc-city { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wc-diff { color: var(--muted); font-size: 12px; }
-.wc-time { font-family: var(--mono); font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wc-time .ico { font-size: 14px; margin-right: 6px; }
+.wc > div:first-child { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.wc-city { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wc-diff { color: var(--faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wc-time { font-family: var(--mono); font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wc-time .ico { font-size: 12px; margin-right: 5px; }
 
 /* ---------- Scores ---------- */
 .scores { display: flex; gap: 10px; min-width: 0; }
@@ -106,8 +112,8 @@ svg { width: 1em; height: 1em; }
 .scores-rest::-webkit-scrollbar { display: none; }
 .scores-rest:empty { display: none; }
 .game {
-  flex: none; width: 196px; background: var(--card); border: 1px solid var(--card-border); border-radius: 14px;
-  padding: 8px 12px; display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums;
+  flex: none; width: 196px; background: var(--card); border: 1px solid var(--card-border); border-radius: 12px;
+  padding: 6px 12px; display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums;
 }
 .game.pinned { width: 236px; border-color: var(--accent); background: linear-gradient(135deg, var(--accent-soft), var(--card)); box-shadow: inset 3px 0 0 var(--team, var(--accent)); }
 .game .gh { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; gap: 6px; }
@@ -127,10 +133,12 @@ svg { width: 1em; height: 1em; }
 
 /* ---------- Cards ---------- */
 .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
-.col > .prayers { flex: 1; }
+.col > .prayers { flex: 0 1 auto; }
+.col:has(> .reminders[hidden]) > .prayers { flex: 1; }
+.col > .reminders { flex: 1 1 0; }
 .grid {
   display: grid;
-  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.25fr) minmax(320px, 1.35fr);
+  grid-template-columns: minmax(300px, 1.1fr) minmax(320px, 1.2fr) minmax(320px, 1.3fr);
   gap: 16px;
   min-height: 0;
 }
@@ -143,7 +151,8 @@ svg { width: 1em; height: 1em; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .card-head h2 { margin: 0; white-space: nowrap; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .card-sub { color: var(--faint); font-size: 12px; text-align: right; }
-.card-foot { color: var(--muted); font-size: 13px; display: flex; gap: 16px; flex-wrap: wrap; margin-top: auto; }
+.card-foot { color: var(--muted); font-size: 12px; display: flex; gap: 6px 14px; flex-wrap: wrap; justify-content: space-between; margin-top: auto; }
+.card-foot span { white-space: nowrap; }
 .card-foot b { color: var(--text); font-weight: 600; font-family: var(--mono); }
 
 /* ---------- Prayers ---------- */
@@ -230,7 +239,7 @@ svg { width: 1em; height: 1em; }
 /* ---------- Ticker ---------- */
 .ticker {
   display: flex; align-items: stretch; margin: 0 -24px; border-top: 1px solid var(--card-border);
-  background: var(--bg-2); position: sticky; bottom: 0; height: 52px; overflow: hidden;
+  background: var(--bg-2); position: sticky; bottom: 0; height: 46px; overflow: hidden;
 }
 .ticker-label {
   display: flex; align-items: center; gap: 8px; padding: 0 18px; font-size: 12px; font-weight: 700;
@@ -290,8 +299,59 @@ input[type=text], input[type=search], select {
 .skeleton { color: var(--faint); }
 .error { color: var(--down); font-size: 13px; }
 
+
+/* ---------- Fit-to-screen (desktop / wall display) ----------
+   Everything fits in one viewport; sizes scale with window height,
+   and long panels (headlines, reminders) scroll inside themselves. */
+@media (min-width: 1101px) and (min-height: 560px) {
+  .app {
+    height: 100vh; height: 100dvh; overflow: hidden;
+    gap: clamp(8px, 1.5vh, 16px); padding: clamp(10px, 1.8vh, 20px) 24px 0;
+  }
+  .clock-time { font-size: clamp(40px, 8vh, 92px); }
+  .clock-date { font-size: clamp(15px, 2vh, 20px); }
+  .card { overflow: hidden; padding: clamp(10px, 1.7vh, 18px) 20px; gap: clamp(6px, 1.3vh, 14px); }
+  .col { gap: clamp(8px, 1.5vh, 16px); }
+
+  .next-prayer { padding: clamp(8px, 1.3vh, 14px) 16px; }
+  .np-name { font-size: clamp(18px, 2.6vh, 26px); }
+  .np-countdown { font-size: clamp(22px, 3.3vh, 34px); }
+  .np-label { font-size: 11px; }
+  .np-bar { margin-top: clamp(4px, 1vh, 10px); }
+  .prayer-list { gap: 2px; }
+  .prayer-list li { padding: clamp(2px, .55vh, 9px) 12px; font-size: clamp(14px, 1.75vh, 17px); }
+  .prayer-list li.minor { font-size: clamp(13px, 1.6vh, 15px); }
+  .rem-groups { max-height: none; flex: 1; min-height: 0; }
+  .col > .reminders { min-height: clamp(96px, 17vh, 260px); }
+  .col > .prayers { min-height: 0; }
+  .prayer-list li .sub { display: none; }
+  .rem-group li { padding: clamp(2px, .4vh, 4px) 2px; }
+
+  .wx-icon { font-size: clamp(40px, 6.5vh, 64px); }
+  .wx-temp { font-size: clamp(36px, 5.8vh, 56px); }
+  .wx-stats { font-size: clamp(11px, 1.4vh, 13px); }
+  .hr { padding: clamp(4px, .8vh, 8px) 4px; }
+  .wx-daily { min-height: 0; overflow: hidden; }
+  .day { padding: clamp(1px, .5vh, 6px) 4px; }
+
+  .news-feature { min-height: 0; padding: clamp(10px, 1.4vh, 14px) 16px; }
+  .news-feature .ttl { font-size: clamp(15px, 2vh, 19px); }
+  .wc-diff { display: none; }
+  .news-list { max-height: none; }
+  .news-list li a { padding: clamp(5px, .9vh, 9px) 4px; }
+}
+@media (min-width: 1700px) and (min-height: 560px) {
+  .wc-diff { display: inline; }
+}
+@media (min-width: 1101px) and (max-height: 760px) {
+  .news-feature .sum, .hr .p, .wc-diff, .prayer-list li.minor, #prayer-extra { display: none; }
+  .news-feature img { max-height: 70px; }
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1100px) {
+  .top { grid-template-columns: auto auto; }
+  .top .world { grid-column: 1 / -1; grid-row: 2; }
   .grid { grid-template-columns: 1fr 1fr; }
   .news { grid-column: 1 / -1; }
   .news-list { max-height: none; }
@@ -302,11 +362,12 @@ input[type=text], input[type=search], select {
   .grid { grid-template-columns: minmax(0, 1fr); }
   .clock-main { flex-direction: column; align-items: flex-start; gap: 6px; }
   .world { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wc { flex-direction: column; align-items: flex-start; gap: 0; }
   .wx-now { grid-template-columns: auto 1fr; }
   .scores { flex-direction: column; }
   .prayer-list li { font-size: 15px; }
-  .scores-pinned { overflow-x: auto; }
+  .scores-pinned { overflow-x: auto; scrollbar-width: none; }
+  .scores-pinned::-webkit-scrollbar { display: none; }
+  .wc-diff { display: none; }
   .game, .game.pinned { width: 172px; }
   .wx-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, auto); }
   .news-feature.has-img { grid-template-columns: 1fr; }
