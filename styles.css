@@ -96,7 +96,38 @@ svg { width: 1em; height: 1em; }
 .wc-time { font-family: var(--mono); font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wc-time .ico { font-size: 14px; margin-right: 6px; }
 
+/* ---------- Scores ---------- */
+.scores { display: flex; gap: 10px; min-width: 0; }
+.scores-pinned { display: flex; gap: 10px; flex: none; }
+.scores-rest {
+  display: flex; gap: 10px; overflow-x: auto; scroll-behavior: smooth; flex: 1; min-width: 0;
+  scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+}
+.scores-rest::-webkit-scrollbar { display: none; }
+.scores-rest:empty { display: none; }
+.game {
+  flex: none; width: 196px; background: var(--card); border: 1px solid var(--card-border); border-radius: 14px;
+  padding: 8px 12px; display: flex; flex-direction: column; gap: 3px; font-variant-numeric: tabular-nums;
+}
+.game.pinned { width: 236px; border-color: var(--accent); background: linear-gradient(135deg, var(--accent-soft), var(--card)); box-shadow: inset 3px 0 0 var(--team, var(--accent)); }
+.game .gh { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; gap: 6px; }
+.game .gh .st { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game.live .gh .st { color: var(--down); font-weight: 700; }
+.game.live .gh .st::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--down); margin-right: 5px; vertical-align: middle; animation: blink 1.2s infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.game .tm { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 8px; }
+.game .tm img { width: 20px; height: 20px; object-fit: contain; }
+.game .tm .ab { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game .tm .rec { color: var(--faint); font-size: 11px; font-weight: 400; margin-left: 4px; }
+.game .tm .sc { font-family: var(--mono); font-weight: 600; font-size: 16px; }
+.game.post .tm.lose { color: var(--muted); }
+.game .ft { font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game .ft:empty { display: none; }
+.scores-empty { color: var(--muted); font-size: 13px; display: flex; align-items: center; padding: 0 6px; }
+
 /* ---------- Cards ---------- */
+.col { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }
+.col > .prayers { flex: 1; }
 .grid {
   display: grid;
   grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.25fr) minmax(320px, 1.35fr);
@@ -130,11 +161,27 @@ svg { width: 1em; height: 1em; }
   display: flex; justify-content: space-between; align-items: center;
   padding: 9px 12px; border-radius: 10px; font-size: 17px;
 }
-.prayer-list li .t { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.prayer-list li .t { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.prayer-list li .t .alt { color: var(--muted); }
+.prayer-list li.next .t .alt { color: inherit; opacity: .75; }
+.prayer-list li .sub { display: block; font-size: 10px; color: var(--faint); letter-spacing: .06em; text-transform: uppercase; }
 .prayer-list li.minor { color: var(--muted); font-size: 15px; }
 .prayer-list li.past { opacity: .45; }
 .prayer-list li.current { background: var(--card); border: 1px solid var(--card-border); }
 .prayer-list li.next { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* ---------- Reminders ---------- */
+.rem-groups { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 34vh; scrollbar-width: thin; }
+.rem-group h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; }
+.rem-group.overdue h3 { color: var(--down); }
+.rem-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rem-group li { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: baseline; padding: 4px 2px; }
+.rem-group li::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--faint); transform: translateY(2px); }
+.rem-group li.flag::before { border-color: var(--accent); }
+.rem-group .rt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rem-group .rm { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.rem-group.overdue .rm { color: var(--down); }
+.rem-empty { color: var(--muted); font-size: 13px; }
 
 /* ---------- Weather ---------- */
 .wx-now { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; }
@@ -257,6 +304,10 @@ input[type=text], input[type=search], select {
   .world { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wc { flex-direction: column; align-items: flex-start; gap: 0; }
   .wx-now { grid-template-columns: auto 1fr; }
+  .scores { flex-direction: column; }
+  .prayer-list li { font-size: 15px; }
+  .scores-pinned { overflow-x: auto; }
+  .game, .game.pinned { width: 172px; }
   .wx-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, auto); }
   .news-feature.has-img { grid-template-columns: 1fr; }
   .news-feature img { display: none; }

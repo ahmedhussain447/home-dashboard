@@ -94,4 +94,13 @@ const items = feeds
 await writeFile(join(root, 'data/news.json'), JSON.stringify({ updated, items }, null, 1));
 console.log(`news: ${items.length} headlines from ${feeds.length}/${config.news.length} feeds`);
 
+// Pinned teams: next (or most recent) game + record. ESPN's team endpoint blocks browser requests,
+// so it is fetched here; live scores are fetched directly by the browser from the scoreboard.
+const teamResults = await settle((config.pinnedTeams ?? []).map(async (t) => {
+  const team = (await get(`https://site.api.espn.com/apis/site/v2/sports/${t.sport}/${t.league}/teams/${t.team}`)).team;
+  return [`${t.league}:${t.team}`, { record: team.record?.items?.[0]?.summary ?? null, nextEvent: team.nextEvent?.[0] ?? null }];
+}), 'teams');
+await writeFile(join(root, 'data/teams.json'), JSON.stringify({ updated, teams: Object.fromEntries(teamResults) }));
+console.log(`teams: ${teamResults.length}/${(config.pinnedTeams ?? []).length}`);
+
 if (!quotes.length && !items.length) process.exit(1);

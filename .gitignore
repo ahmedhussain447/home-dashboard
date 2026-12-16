@@ -1,3 +1,6 @@
 .DS_Store
 _site/
 node_modules/
+data/reminders.json
+*.log
+.bin/

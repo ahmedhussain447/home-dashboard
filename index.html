@@ -38,7 +38,13 @@
 
     <section class="world" id="world-clocks" aria-label="World clocks"></section>
 
+    <section class="scores" aria-label="Live scores">
+      <div class="scores-pinned" id="scores-pinned"></div>
+      <div class="scores-rest" id="scores-rest"></div>
+    </section>
+
     <main class="grid">
+      <div class="col">
       <section class="card prayers" aria-labelledby="prayers-h">
         <div class="card-head">
           <h2 id="prayers-h">Prayer times</h2>
@@ -53,6 +59,15 @@
         <ul class="prayer-list" id="prayer-list"></ul>
         <div class="card-foot" id="prayer-extra"></div>
       </section>
+
+      <section class="card reminders" id="reminders-card" aria-labelledby="reminders-h" hidden>
+        <div class="card-head">
+          <h2 id="reminders-h">Reminders</h2>
+          <span class="card-sub" id="reminders-updated"></span>
+        </div>
+        <div class="rem-groups" id="reminders-list"></div>
+      </section>
+      </div>
 
       <section class="card weather" aria-labelledby="weather-h">
         <div class="card-head">
@@ -123,7 +138,7 @@
             <option value="0">Shia Ithna-Ashari (Jafari)</option>
           </select>
         </label>
-        <label>Asr
+        <label>Asr used for the countdown (both times are always shown)
           <select id="set-school">
             <option value="0">Standard (Shafi'i, Maliki, Hanbali)</option>
             <option value="1">Hanafi</option>
@@ -143,9 +158,9 @@
 
       <fieldset>
         <legend>World clocks</legend>
-        <input type="text" id="set-zones" list="tz-list" placeholder="Europe/London, Asia/Riyadh, …">
+        <input type="text" id="set-zones" list="tz-list" placeholder="Asia/Riyadh=Makkah, America/New_York=Atlanta, …">
         <datalist id="tz-list"></datalist>
-        <p class="hint">Comma-separated time zones. Your own zone is hidden automatically.</p>
+        <p class="hint">Comma-separated time zones. Add <code>=Name</code> to set the label, e.g. <code>America/Chicago=Austin</code>.</p>
       </fieldset>
 
       <p class="hint">Stock symbols and news sources are set in <code>config.json</code> in the repo.</p>

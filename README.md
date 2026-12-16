@@ -2,9 +2,11 @@
 
 A single-page, auto-updating dashboard for a wall screen or browser tab:
 
-- **Prayer times**: today's times, the next prayer with a live countdown, and the Hijri date. Jumu'ah is shown on Fridays. Calculation method and Asr school are configurable.
+- **Prayer times**: today's times, the next prayer with a live countdown, and the Hijri date. Asr shows both the standard and Hanafi times. Jumu'ah is shown on Fridays.
+- **Live scores (NBA and NFL)**: the Atlanta Falcons and Atlanta Hawks are pinned first. Live games show first and refresh every 30 seconds.
+- **Apple Reminders**: overdue, today, next 7 days, later, and no date. This panel appears only when you run the dashboard locally on your Mac.
 - **Weather**: current conditions, the next 12 hours, and a 6-day forecast.
-- **Clocks**: a large local clock plus world clocks, with each zone's offset and day or night.
+- **Clocks**: a large local clock plus Makkah, Atlanta, New York, Austin and Islamabad, with each one's offset and day or night.
 - **Key headlines**: merged BBC World, Al Jazeera and NPR feeds, with a featured story that rotates.
 - **Markets ticker**: indices, large-cap stocks, crypto, gold, oil and FX scroll along the bottom with intraday sparklines.
 
@@ -18,22 +20,27 @@ Your location is detected with browser geolocation. If that fails it uses your I
 | Weather, city search | [Open-Meteo](https://open-meteo.com) | Browser |
 | City name from GPS | BigDataCloud reverse geocoding | Browser |
 | IP location fallback | GeoJS | Browser |
+| Live scores | ESPN scoreboard API | Browser |
+| Pinned team's next game and record | ESPN team API | `scripts/fetch-data.mjs` writes `data/teams.json` |
 | Markets | Yahoo Finance chart endpoint | `scripts/fetch-data.mjs` writes `data/markets.json` |
 | News | RSS feeds | `scripts/fetch-data.mjs` writes `data/news.json` |
 
 Stock and RSS sources don't allow cross-origin browser requests, so a GitHub Actions workflow fetches them on the server every 15 minutes and redeploys the site to GitHub Pages. The page re-reads the JSON every 5 minutes. None of the sources need an API key.
 
-## Run locally
+## Run locally, with Apple Reminders
 
 ```bash
-node scripts/fetch-data.mjs   # refresh data/*.json (Node 18+)
-python3 -m http.server 8080   # then open http://localhost:8080
+./run-local.sh                # then open http://localhost:8080
 ```
+
+This script compiles `scripts/export-reminders.swift` the first time it runs. That's a small EventKit tool, and macOS will ask once for permission to read Reminders. The script then serves the dashboard on `localhost` only and, every 5 minutes, refreshes the market, news and team data and re-exports your open reminders to `data/reminders.json`.
+
+**Your reminders never leave your Mac.** `data/reminders.json` is git-ignored, and the deploy workflow copies only the public data files, so the GitHub Pages site never contains reminders. That's why the Reminders panel is hidden there.
 
 ## Customise
 
-- **Stocks and news feeds**: edit `config.json`. Each stock can take an optional `label`, and any Yahoo Finance symbol works, for example `^FTSE`, `BTC-USD` or `GBPUSD=X`.
-- **Location, prayer method, units, 12/24h clock and world clocks**: change these in ⚙️ Settings in the page.
+- **Stocks, news feeds and pinned teams**: edit `config.json`. Each stock can take an optional `label`, and any Yahoo Finance symbol works, for example `^FTSE`, `BTC-USD` or `GBPUSD=X`.
+- **Location, prayer method, which Asr drives the countdown, units, 12/24h clock and world clocks**: change these in ⚙️ Settings in the page. World clocks take entries like `America/Chicago=Austin`.
 
 ## Notes
 

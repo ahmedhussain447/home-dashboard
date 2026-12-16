@@ -16,8 +16,9 @@ const BROWSER_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const LOCALE = navigator.language || 'en-US';
 const US_LIKE = /-(US|LR|MM)$/i.test(LOCALE);
 
-const DEFAULT_ZONES = ['Asia/Riyadh', 'Europe/London', 'America/New_York', 'Asia/Dubai', 'Asia/Karachi'];
-const ZONE_LABELS = { 'Asia/Riyadh': 'Makkah', 'Asia/Kolkata': 'India', 'America/Los_Angeles': 'Los Angeles' };
+// Each entry is "Time/Zone" or "Time/Zone=Label" (the label lets two cities share a zone).
+const DEFAULT_ZONES = ['Asia/Riyadh=Makkah', 'America/New_York=Atlanta', 'America/New_York=New York', 'America/Chicago=Austin', 'Asia/Karachi=Islamabad'];
+const SETTINGS_VERSION = 2;
 const FALLBACK_LOC = { name: 'Makkah', lat: 21.4225, lon: 39.8262, tz: 'Asia/Riyadh' };
 
 const STORE_KEY = 'homeDashboard.settings';
@@ -39,6 +40,7 @@ const defaults = () => ({
 });
 
 let settings = { ...defaults(), ...store.get(STORE_KEY, {}) };
+if ((settings.v || 1) < SETTINGS_VERSION) { settings.zones = DEFAULT_ZONES; settings.v = SETTINGS_VERSION; store.set(STORE_KEY, settings); }
 const state = {
   loc: settings.loc || store.get(LASTLOC_KEY, null),
   tz: null,
@@ -108,7 +110,10 @@ async function getJSON(url, timeout = 12000) {
   return res.json();
 }
 
-const zoneLabel = (z) => ZONE_LABELS[z] || z.split('/').pop().replace(/_/g, ' ');
+function parseZone(entry) {
+  const [zone, label] = entry.split('=').map((s) => s.trim());
+  return { zone, label: label || zone.split('/').pop().replace(/_/g, ' ') };
+}
 
 /* ---------------------------- location ---------------------------- */
 
@@ -169,8 +174,9 @@ function renderWorld(now) {
   const hereOff = offsetMinutes(here, now);
   const hereDay = dateKey(now, here);
   const html = settings.zones
-    .filter((z) => z && z !== here)
-    .map((z) => {
+    .filter(Boolean)
+    .map(parseZone)
+    .map(({ zone: z, label }) => {
       let diffTxt = '';
       try {
         const diff = offsetMinutes(z, now) - hereOff;
@@ -181,7 +187,7 @@ function renderWorld(now) {
         else if (d < hereDay) diffTxt += ' · Yesterday';
         const hr = hourIn(now, z);
         const ico = hr >= 6 && hr < 18 ? '☀️' : '🌙';
-        return `<div class="wc"><div><div class="wc-city">${esc(zoneLabel(z))}</div><div class="wc-diff">${diffTxt}</div></div>
+        return `<div class="wc"><div><div class="wc-city">${esc(label)}</div><div class="wc-diff">${diffTxt}</div></div>
           <div class="wc-time"><span class="ico">${ico}</span>${esc(timeStr(now, z))}</div></div>`;
       } catch { return ''; } // invalid zone name
     })
@@ -195,10 +201,10 @@ const PRAYERS = [
   ['Fajr'], ['Sunrise', true], ['Dhuhr'], ['Asr'], ['Maghrib'], ['Isha'],
 ];
 
-async function fetchTimings(dateDMY) {
+async function fetchTimings(dateDMY, school = settings.school) {
   const { lat, lon } = state.loc;
   const method = settings.method === 'auto' ? '' : `&method=${settings.method}`;
-  const r = await getJSON(`https://api.aladhan.com/v1/timings/${dateDMY}?latitude=${lat}&longitude=${lon}&iso8601=true&school=${settings.school}${method}`);
+  const r = await getJSON(`https://api.aladhan.com/v1/timings/${dateDMY}?latitude=${lat}&longitude=${lon}&iso8601=true&school=${school}${method}`);
   return r.data;
 }
 
@@ -211,7 +217,10 @@ async function loadPrayers() {
   const [y, m, d] = todayKey.split('-').map(Number);
   const tomorrowKey = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
   try {
-    const [today, tomorrow] = await Promise.all([fetchTimings(toDMY(todayKey)), fetchTimings(toDMY(tomorrowKey))]);
+    const [today, todayHanafi, tomorrow] = await Promise.all([
+      fetchTimings(toDMY(todayKey), 0), fetchTimings(toDMY(todayKey), 1), fetchTimings(toDMY(tomorrowKey), 0),
+    ]);
+    const asrStd = parseIso(today.timings.Asr), asrHanafi = parseIso(todayHanafi.timings.Asr);
     if (!state.tz && today.meta?.timezone) state.tz = today.meta.timezone;
     const t = today.timings;
     const isFriday = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: tz() }).format(now) === 'Fri';
@@ -220,8 +229,9 @@ async function loadPrayers() {
       dateKey: todayKey,
       events: PRAYERS.map(([name, minor]) => ({
         name: name === 'Dhuhr' && isFriday ? "Jumu'ah" : name,
-        time: parseIso(t[name]),
+        time: name === 'Asr' ? (settings.school === '1' ? asrHanafi : asrStd) : parseIso(t[name]),
         minor: !!minor,
+        ...(name === 'Asr' && { asr: [asrStd, asrHanafi] }),
       })),
       tomorrowFajr: parseIso(tomorrow.timings.Fajr),
       extra: [['Imsak', t.Imsak], ['Midnight', t.Midnight], ['Last third', t.Lastthird]].map(([n, v]) => [n, parseIso(v)]),
@@ -229,7 +239,7 @@ async function loadPrayers() {
       method: today.meta?.method?.name || '',
     };
     $('clock-hijri').textContent = state.prayers.hijri;
-    $('prayer-method').textContent = state.prayers.method.replace(/\s*\(.*\)/, '') + (settings.school === '1' ? ' · Hanafi' : '');
+    $('prayer-method').textContent = state.prayers.method.replace(/\s*\(.*\)/, '');
     $('prayer-extra').innerHTML = state.prayers.extra.map(([n, d]) => `<span>${n} <b>${esc(timeStr(d))}</b></span>`).join('');
     renderPrayers(new Date(), true);
   } catch (e) {
@@ -258,6 +268,11 @@ function renderPrayers(now, full = false) {
   renderPrayers.sig = sig;
   $('prayer-list').innerHTML = p.events.map((e) => {
     const cls = [e.minor && 'minor', e === next ? 'next' : e === prev ? 'current' : e.time < now && 'past'].filter(Boolean).join(' ');
+    if (e.asr) {
+      const [std, han] = e.asr.map((d) => esc(timeStr(d)));
+      const [a, b] = settings.school === '1' ? [`<span class="alt">${std}</span>`, han] : [std, `<span class="alt">${han}</span>`];
+      return `<li class="${cls}"><span>${e.name}<span class="sub">Standard / Hanafi</span></span><span class="t">${a} / ${b}</span></li>`;
+    }
     return `<li class="${cls}"><span>${e.name}</span><span class="t">${esc(timeStr(e.time))}</span></li>`;
   }).join('');
 }
@@ -405,6 +420,144 @@ async function loadMarkets() {
   }
 }
 
+/* ---------------------------- live scores ---------------------------- */
+
+// ESPN's public scoreboard API (CORS-enabled, no key). Pinned teams always show first.
+const LEAGUES = [
+  { key: 'nfl', sport: 'football', label: 'NFL', icon: '🏈', pin: 'atl' }, // Atlanta Falcons
+  { key: 'nba', sport: 'basketball', label: 'NBA', icon: '🏀', pin: 'atl' }, // Atlanta Hawks
+];
+const ESPN = 'https://site.api.espn.com/apis/site/v2/sports';
+let scoresTimer;
+
+function parseGame(ev, league) {
+  const c = ev.competitions[0];
+  const st = ev.status?.type || c.status?.type || {};
+  const teams = [...c.competitors].sort((a, b) => (a.homeAway === 'away' ? 0 : 1) - (b.homeAway === 'away' ? 0 : 1)).map((t) => ({
+    abbr: t.team.abbreviation,
+    name: t.team.shortDisplayName || t.team.name,
+    logo: t.team.logo || t.team.logos?.[0]?.href,
+    color: t.team.color,
+    score: typeof t.score === 'object' ? t.score?.displayValue : t.score,
+    record: t.records?.[0]?.summary || t.record?.[0]?.displayValue,
+    winner: t.winner,
+  }));
+  return {
+    id: ev.id, league, teams,
+    state: st.state, // pre | in | post
+    detail: st.shortDetail || st.detail || '',
+    date: new Date(ev.date),
+    tv: c.broadcasts?.flatMap((b) => b.names || [])?.[0] || c.broadcast || '',
+    situation: c.situation?.downDistanceText || '',
+    link: ev.links?.[0]?.href,
+  };
+}
+
+function gameStatus(g) {
+  if (g.state === 'pre') {
+    const sameDay = dateKey(g.date) === dateKey(new Date());
+    const day = sameDay ? '' : fmt({ weekday: 'short', timeZone: tz() }).format(g.date) + ' ';
+    return day + timeStr(g.date);
+  }
+  return g.detail;
+}
+
+function gameCard(g, pinned) {
+  const pinTeam = pinned && g.teams.find((t) => t.abbr.toLowerCase() === g.league.pin);
+  const rows = g.teams.map((t) => {
+    const lose = g.state === 'post' && g.teams.some((o) => o !== t && +o.score > +t.score);
+    return `<div class="tm${lose ? ' lose' : ''}">${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : '<span></span>'}
+      <span class="ab">${esc(pinned ? t.name : t.abbr)}${pinned && t.record ? `<span class="rec">${esc(t.record)}</span>` : ''}</span>
+      <span class="sc">${g.state === 'pre' ? '' : esc(t.score ?? '')}</span></div>`;
+  }).join('');
+  const foot = g.state === 'in' ? g.situation : g.state === 'pre' ? g.tv : '';
+  const style = pinTeam?.color ? ` style="--team:#${esc(pinTeam.color)}"` : '';
+  return `<a class="game ${g.state}${pinned ? ' pinned' : ''}"${style} href="${esc(g.link || '#')}" target="_blank" rel="noopener">
+    <div class="gh"><span>${g.league.icon} ${g.league.label}</span><span class="st">${esc(gameStatus(g))}</span></div>
+    ${rows}<div class="ft">${esc(foot)}</div></a>`;
+}
+
+let teamsPromise;
+const teamsData = () => (teamsPromise ??= getJSON(`data/teams.json?t=${Date.now()}`).then((d) => d.teams || {}).catch(() => ({})));
+
+async function loadLeague(league) {
+  const board = await getJSON(`${ESPN}/${league.sport}/${league.key}/scoreboard`);
+  const games = (board.events || []).map((e) => parseGame(e, league));
+  let pinned = games.find((g) => g.teams.some((t) => t.abbr.toLowerCase() === league.pin));
+  if (!pinned) {
+    // Not on today's board: show the team's next (or most recent) game from data/teams.json,
+    // which scripts/fetch-data.mjs refreshes every 15 minutes.
+    try {
+      const info = (await teamsData())[`${league.key}:${league.pin}`];
+      if (info?.nextEvent) {
+        pinned = parseGame(info.nextEvent, league);
+        const me = pinned.teams.find((t) => t.abbr.toLowerCase() === league.pin);
+        if (me && info.record && !me.record) me.record = info.record;
+      }
+    } catch (e) { console.warn(e); }
+  }
+  return { league, pinned, others: games.filter((g) => g !== pinned) };
+}
+
+async function loadScores() {
+  clearTimeout(scoresTimer);
+  teamsPromise = null;
+  const results = (await Promise.allSettled(LEAGUES.map(loadLeague)))
+    .filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  const order = { in: 0, pre: 1, post: 2 };
+  const others = results.flatMap((r) => r.others).sort((a, b) => order[a.state] - order[b.state] || a.date - b.date);
+  $('scores-pinned').innerHTML = results.filter((r) => r.pinned).map((r) => gameCard(r.pinned, true)).join('')
+    || '<div class="scores-empty">Scores unavailable</div>';
+  $('scores-rest').innerHTML = others.map((g) => gameCard(g, false)).join('');
+  const anyLive = results.some((r) => r.pinned?.state === 'in') || others.some((g) => g.state === 'in');
+  scoresTimer = setTimeout(loadScores, (anyLive ? 30 : 5 * 60) * 1000);
+}
+
+function scrollScores() {
+  const el = $('scores-rest');
+  if (!el || el.matches(':hover') || el.scrollWidth <= el.clientWidth) return;
+  const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+  el.scrollTo({ left: atEnd ? 0 : el.scrollLeft + 206 });
+}
+
+/* ---------------------------- reminders ---------------------------- */
+
+// data/reminders.json is written on your Mac by scripts/export-reminders.js.
+// It is git-ignored and never deployed, so the card only appears when you run the dashboard locally.
+async function loadReminders() {
+  let d;
+  try { d = await getJSON(`data/reminders.json?t=${Date.now()}`); } catch { $('reminders-card').hidden = true; return; }
+  $('reminders-card').hidden = false;
+  $('reminders-updated').textContent = `Synced ${ago(d.updated)}`;
+  const now = new Date();
+  const today = dateKey(now);
+  const weekEnd = new Date(now.getTime() + 7 * 86400000);
+  const groups = { Overdue: [], Today: [], 'Next 7 days': [], Later: [], 'No date': [] };
+  for (const r of d.items || []) {
+    const due = r.due ? new Date(r.due) : null;
+    const key = !due ? 'No date'
+      : dateKey(due) === today ? (r.allDay || due >= now ? 'Today' : 'Overdue')
+      : due < now ? 'Overdue'
+      : due <= weekEnd ? 'Next 7 days' : 'Later';
+    groups[key].push({ ...r, dueDate: due });
+  }
+  Object.values(groups).forEach((g) => g.sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0) || (b.flagged - a.flagged)));
+  const when = (r) => {
+    if (!r.dueDate) return r.list;
+    const sameDay = dateKey(r.dueDate) === today;
+    const day = sameDay ? '' : fmt({ weekday: 'short', month: 'short', day: 'numeric', timeZone: tz() }).format(r.dueDate);
+    const time = r.allDay ? '' : timeStr(r.dueDate);
+    return [day, time].filter(Boolean).join(' · ') || 'Today';
+  };
+  const limits = { Later: 5, 'No date': 6 };
+  const html = Object.entries(groups).filter(([, g]) => g.length).map(([name, g]) => `
+    <div class="rem-group ${name === 'Overdue' ? 'overdue' : ''}"><h3>${name} · ${g.length}</h3><ul>
+      ${g.slice(0, limits[name] || 50).map((r) => `<li class="${r.flagged ? 'flag' : ''}" title="${esc(r.list)}">
+        <span class="rt">${r.flagged ? '⚑ ' : ''}${esc(r.title)}</span><span class="rm">${esc(when(r))}</span></li>`).join('')}
+    </ul></div>`).join('');
+  $('reminders-list').innerHTML = html || '<div class="rem-empty">All done 🎉</div>';
+}
+
 /* ---------------------------- settings ---------------------------- */
 
 let pendingLoc; // undefined = unchanged, null = auto-detect, object = chosen city
@@ -457,6 +610,7 @@ async function saveSettings() {
     units: document.querySelector('input[name=units]:checked')?.value || settings.units,
     h24: $('set-24h').checked,
     zones: $('set-zones').value.split(',').map((s) => s.trim()).filter(Boolean),
+    v: SETTINGS_VERSION,
   };
   if (pendingLoc !== undefined) settings.loc = pendingLoc;
   store.set(STORE_KEY, settings);
@@ -494,6 +648,8 @@ async function init() {
 
   loadNews();
   loadMarkets();
+  loadScores();
+  loadReminders();
 
   await resolveLocation();
   await loadWeather(); // sets the location's time zone
@@ -504,6 +660,8 @@ async function init() {
   setInterval(loadPrayers, 6 * 60 * 60 * 1000);
   setInterval(() => { loadNews(); loadMarkets(); }, 5 * 60 * 1000);
   setInterval(rotateNews, 12 * 1000);
+  setInterval(scrollScores, 6 * 1000);
+  setInterval(loadReminders, 60 * 1000);
 }
 
 $('settings-btn').onclick = openSettings;
@@ -513,6 +671,6 @@ $('use-gps').onclick = () => { pendingLoc = null; $('loc-current').textContent =
 $('settings-reset').onclick = () => { store.del(STORE_KEY); store.del(LASTLOC_KEY); location.reload(); };
 $('settings').addEventListener('close', () => { if ($('settings').returnValue === 'save') saveSettings(); });
 $('fullscreen-btn').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadNews(); loadMarkets(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadNews(); loadMarkets(); loadScores(); loadReminders(); } });
 
 init();
