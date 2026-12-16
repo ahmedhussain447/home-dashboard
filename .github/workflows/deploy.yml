@@ -36,9 +36,9 @@ jobs:
           cp -R assets _site/
           # Only public data is deployed (reminders.json is private and stays on your Mac)
           cp data/markets.json data/news.json data/teams.json _site/data/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

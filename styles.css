@@ -46,13 +46,19 @@ button, input, select { font: inherit; color: inherit; }
 
 /* ---------- Background photo (day / night, switched at sunrise and sunset) ---------- */
 .bg { position: fixed; inset: 0; z-index: -1; background: var(--bg); }
-.bg-img {
-  position: absolute; inset: 0; background-size: cover; background-position: center 30%;
-  opacity: 0; transition: opacity 2.5s ease;
+.bg-img { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 2.5s ease; }
+/* Blurred, zoomed copy fills the sides; the sharp photo is fitted to the screen height on top. */
+.bg-img::before {
+  content: ''; position: absolute; inset: -60px;
+  background: var(--photo) center / cover no-repeat; filter: blur(40px);
 }
-.bg-day { background-image: linear-gradient(180deg, rgba(6, 10, 22, .40), rgba(6, 10, 22, .62)), url("assets/bg-day.jpg"); }
-.bg-night { background-image: linear-gradient(180deg, rgba(6, 10, 22, .50), rgba(6, 10, 22, .62)), url("assets/bg-night.jpg"); }
-.top, .scores, .card { text-shadow: 0 1px 2px rgba(0, 0, 0, .75), 0 0 8px rgba(0, 0, 0, .35); }
+.bg-img::after {
+  content: ''; position: absolute; inset: 0;
+  background: var(--scrim), var(--photo) center top / auto 100% no-repeat;
+}
+.bg-day { --photo: url("assets/bg-day.jpg"); --scrim: linear-gradient(180deg, rgba(6, 10, 22, .40), rgba(6, 10, 22, .62)); }
+.bg-night { --photo: url("assets/bg-night.jpg"); --scrim: linear-gradient(180deg, rgba(6, 10, 22, .25), rgba(6, 10, 22, .45)); }
+@media (max-aspect-ratio: 1/1) { .bg-img::after { background-size: auto, cover; } }
 body[data-daypart="day"] .bg-day, body[data-daypart="night"] .bg-night { opacity: 1; }
 .bg-credit {
   position: fixed; right: 10px; bottom: 50px; z-index: 2; font-size: 10px; color: rgba(255, 255, 255, .45);

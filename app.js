@@ -23,8 +23,8 @@ const FALLBACK_LOC = { name: 'Makkah', lat: 21.4225, lon: 39.8262, tz: 'Asia/Riy
 
 // Background photos (Wikimedia Commons; licences require this credit to be shown).
 const BACKGROUNDS = {
-  day: { credit: 'Marc Merlin / CC BY-SA 4.0', url: 'https://commons.wikimedia.org/wiki/File:Midtown_Atlanta_skyline_viewed_from_the_National_Center_for_Civil_and_Human_Rights.jpg' },
-  night: { credit: 'formulanone / CC BY-SA 2.0', url: 'https://commons.wikimedia.org/wiki/File:Atlanta_City_Night_Lights_And_Traffic_-_December_2015_(42348114472).jpg' },
+  day: { credit: 'DXR / CC BY-SA 4.0 (cropped)', url: 'https://commons.wikimedia.org/wiki/File:Bank_of_America_Plaza,_Atlanta,_North_view_20160717_1.jpg' },
+  night: { credit: 'Hector Alejandro / CC BY 2.0 (cropped)', url: 'https://commons.wikimedia.org/wiki/File:Bank_of_America_Plaza_night,_Atlanta,_GA.jpg' },
 };
 
 const STORE_KEY = 'homeDashboard.settings';

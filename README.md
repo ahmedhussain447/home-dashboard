@@ -59,9 +59,9 @@ This installs a LaunchAgent (`~/Library/LaunchAgents/local.home-dashboard.plist`
 
 ## Background photos
 
-The background shows a sunny daytime photo of Bank of America Plaza, which switches to a night aerial view of Atlanta at sunset (and back again at sunrise). The switch uses the sunrise and sunset times for your location. Both photos are from Wikimedia Commons, and the page shows the required credit in the bottom-right corner:
+The background is a close-up of Bank of America Plaza's crown. In the day it shows a sunny photo, and after sunset it switches to the tower's lit gold top at night. It switches again at sunrise, using the sunrise and sunset times for your location. Both photos are from Wikimedia Commons, and the page shows the required credit in the bottom-right corner:
 
-- Day: "[Midtown Atlanta skyline viewed from the National Center for Civil and Human Rights](https://commons.wikimedia.org/wiki/File:Midtown_Atlanta_skyline_viewed_from_the_National_Center_for_Civil_and_Human_Rights.jpg)" by Marc Merlin, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Resized for this dashboard.
-- Night: "[Atlanta City Night Lights And Traffic - December 2015](https://commons.wikimedia.org/wiki/File:Atlanta_City_Night_Lights_And_Traffic_-_December_2015_(42348114472).jpg)" by formulanone, licensed under [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/). Resized for this dashboard.
+- Day: "[Bank of America Plaza, Atlanta, North view 20160717 1](https://commons.wikimedia.org/wiki/File:Bank_of_America_Plaza,_Atlanta,_North_view_20160717_1.jpg)" by DXR, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Cropped to the crown and resized.
+- Night: "[Bank of America Plaza night, Atlanta, GA](https://commons.wikimedia.org/wiki/File:Bank_of_America_Plaza_night,_Atlanta,_GA.jpg)" by Hector Alejandro, licensed under [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Cropped to the crown and resized.
 
 To use your own photos, replace `assets/bg-day.jpg` and `assets/bg-night.jpg`, then update the credits in `BACKGROUNDS` in `app.js`.
